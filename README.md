@@ -6,6 +6,8 @@
 
 ## ⬇️ [Tải TriTran_Resolve_Scripts.zip](https://github.com/TritranColorist/tritran-resolve-scripts/releases/latest/download/TriTran_Resolve_Scripts.zip)
 
+> **Cập nhật 30/12/2026:** Timeline Diff đã bắt được speed ramp. Bản tải trước đó có thể báo shot thêm ramp là không đổi, nên tải lại zip và chép đè `TriTran Timeline Diff and Patch.py`.
+
 | Script | Làm gì |
 |---|---|
 | Safe Render | Render ở Full, xong trả setting về như cũ |
@@ -65,7 +67,8 @@ Chỉ đổi project setting, không đụng node, clip hay timeline.
 
 > **Quan trọng**
 > - Về DELIVER rồi mới render, hoặc render bằng Safe Render.
-> - Đang ở GRADE thì đừng đổi Playback > Render Cache (có thể mất tracking Magic Mask).
+> - Lỡ render lúc còn ở GRADE thì về DELIVER rồi render lại. Riêng ARRIRAW, trong lần test của mình mask vẫn mất cho tới khi bấm track lại.
+> - Đang ở GRADE thì hạn chế đổi Playback > Render Cache. Mình từng thấy mất tracking Magic Mask (R3D, đổi qua API); thử lại với BRAW bằng menu thì không mất.
 
 ![Grade / Deliver](images/2_grade_deliver.png)
 
@@ -77,11 +80,21 @@ Dùng khi editor gửi cut mới sau khi bạn đã grade.
 
 - Mở timeline **mới** rồi chạy script.
 - Chọn timeline cũ ở ô `Old (already graded) timeline`.
-- Xem danh sách: **NEW** (shot mới), **TRIMMED** (bị trim hoặc đổi speed), **REMOVED** (bị bỏ), **MOVED** (đổi chỗ). Bấm vào dòng để nhảy tới shot.
+- Xem danh sách: **NEW** (shot mới), **TRIMMED** (bị trim, đổi speed hoặc đổi speed ramp), **REMOVED** (bị bỏ), **MOVED** (đổi chỗ). Bấm vào dòng để nhảy tới shot.
 - Muốn đánh dấu trên timeline: `Tag Colors + Timeline Markers` hoặc `Tag Clip Colors Only`. Màu clip đang có của những shot đó sẽ bị thay.
 - `Save List (.txt)` để lưu danh sách.
 
 Script nhận source theo đường dẫn file; nếu file đã dời chỗ thì theo tên + Start TC + số khung. Không copy grade, không sửa node hay edit.
+
+Để so speed ramp, script xuất tạm FCPXML của 2 timeline, đọc xong thì xoá. Shot nào không đọc được sẽ nằm ở mục `SPEED RAMP NOT CHECKED`, nên tự xem lại bằng mắt.
+
+Cần biết:
+
+- Không so title, generator, transition, transform, Fusion, grade, và nội dung bên trong compound clip.
+- Shot dùng lặp lại (cùng nguồn, cùng In/Out) được báo UNCHANGED.
+- Thêm transition vào một shot có thể làm shot đó bị báo TRIMMED.
+- Clip retime nhập từ XML thường thành compound, không có đường dẫn file: script khớp theo tên và ghi ở mục `CONFIRM`. Nếu Start TC của file gốc không khớp, shot có thể bị báo là mới.
+- Speed ramp mới test với ramp tạo trong Resolve và FCPXML mình tự tạo. Chưa thử XML/AAF thật từ Premiere hay Final Cut.
 
 ![Timeline Diff](images/3_timeline_diff.png)
 
@@ -104,7 +117,7 @@ Xoá 4 file `.py` đã chép. Thư mục `%APPDATA%\TriTran` (Grade / Deliver d�
 ## Giới hạn
 
 - Mới test trên Resolve Studio 21.1.1, Windows. Mac và bản Resolve khác chưa test.
-- Phần Magic Mask mới test ở Half, với 1 clip ngắn. Chưa test Quarter, Optimized Media, proxy tạo thật, clip dài hay nhiều mask.
+- Magic Mask đã test với BRAW: Half, Quarter, Optimized Media, proxy, clip khoảng 51 giây, 2 mask, đóng mở lại project. ARRIRAW mới test 1 khung. Ô "Use proxy media" / "Use optimized media" trong Render Settings chưa test.
 - Cung cấp nguyên trạng, không bảo hành. Nên thử trên bản copy của project trước.
 
 ---

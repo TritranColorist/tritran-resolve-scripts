@@ -2,15 +2,16 @@
 
 Workspace > Scripts > TriTran Timeline Diff and Patch. Compares the open timeline
 (e.g. a new editor cut) with an older reference timeline (e.g. the graded cut) by
-source media, source In/Out and clip speed:
+source media, source In/Out, clip speed and retime curve (speed ramps):
 
   - NEW SHOT       The source is not in the old timeline, or the old timeline
                    uses a completely different range of it.
                    -> Clip Color: Orange  |  Timeline Marker: Red ("NEW SHOT")
   - TRIMMED / MOD  Overlaps an old shot from the same source, but Source In/Out
-                   moved by more than +/-1 frame, or the speed is different.
+                   moved by more than +/-1 frame, or the speed or speed ramp is
+                   different.
                    -> Clip Color: Yellow  |  Timeline Marker: Yellow ("TRIMMED")
-  - EXACT MATCH    Same source, Source In/Out (+/-1 frame) and speed.
+  - EXACT MATCH    Same source, Source In/Out (+/-1 frame), speed and retime curve.
                    -> Left untouched.
 
 It also lists, without tagging them:
@@ -24,6 +25,10 @@ How a source is recognised: by its full file path. If the path is not in the old
 timeline, by file name + Start TC + number of frames together (moved media). The
 file name alone is never enough: many cameras restart at C0001. Those matches,
 and same-named files that did not match, are listed in the report.
+
+Speed ramps are not in the scripting API, so each timeline is exported to a
+temporary FCPXML file (deleted right after) and the retime curves are compared.
+Clips that could not be checked this way are listed in the report.
 
 The result is a grouped list: click a shot to move the playhead to it.
 
@@ -282,6 +287,11 @@ class TriView:
             self.say("Could not save: {}".format(error))
 # <<< TriTran report window <<<
 
+import shutil
+import tempfile
+import xml.etree.ElementTree as ElementTree
+from fractions import Fraction
+
 SHOW_WINDOW = True          # False = compare with first other timeline, print to Console
 FRAME_TOLERANCE = 1         # +/- frames tolerated for EDL/XML rounding
 
@@ -323,8 +333,106 @@ def source_range(item):
     return round(a, 2), round(b, 2)
 
 
-def collect_clips(timeline):
-    """Return (clips, clips whose source range could not be read) for all video tracks."""
+def xml_time(element, name):
+    """An FCPXML time such as "86879/24s" as seconds."""
+    return Fraction((element.get(name) or "0s").rstrip("s"))
+
+
+def retime_of(element, frame):
+    """Return the retime of one FCPXML clip: (source frames from its first frame, smoothing, length).
+
+    "frame" is the timeline frame duration. A clip without a timeMap plays at 100%.
+    """
+    length = int(round(xml_time(element, "duration") / frame))
+    time_map = element.find("timeMap")
+    points = sorted((xml_time(p, "time"), xml_time(p, "value"), p) for p in
+                    (time_map.findall("timept") if time_map is not None else []))
+    if len(points) < 2:
+        return [float(u) for u in range(length)], [], length
+    start = xml_time(element, "start")
+    values, k = [], 0
+    for u in range(length):
+        t = start + u * frame
+        while k < len(points) - 2 and t > points[k + 1][0]:
+            k += 1
+        (t0, v0), (t1, v1) = points[k][:2], points[k + 1][:2]
+        values.append(v0 if t1 == t0 else v0 + (v1 - v0) * (t - t0) / (t1 - t0))
+    smooth = []
+    for t, _, p in points:
+        at = (t - start) / frame
+        if p.get("interp") not in (None, "linear") and -FRAME_TOLERANCE <= at <= length + FRAME_TOLERANCE:
+            smooth.append((float(at), float(xml_time(p, "inTime") / frame), float(xml_time(p, "outTime") / frame)))
+    return [float((v - values[0]) / frame) for v in values], smooth, length
+
+
+def read_retimes(timeline):
+    """{(video track, frame from the timeline start): retime} from an FCPXML export; None if it failed."""
+    folder = tempfile.mkdtemp(prefix="tritran_diff_")
+    try:
+        path = os.path.join(folder, "timeline.fcpxml")
+        if not timeline.Export(path, resolve.EXPORT_FCPXML_1_9, resolve.EXPORT_NONE):
+            return None
+        root = ElementTree.parse(path).getroot()
+        sequence = root.find(".//project/sequence")
+        formats = {f.get("id"): f for f in root.iter("format")}
+        frame = xml_time(formats[sequence.get("format")], "frameDuration")
+        origin = xml_time(sequence, "tcStart")
+        found = {}
+
+        def walk(element, at, lane):
+            if element.tag == "transition":
+                return
+            if element.tag != "gap" and lane >= 0:          # negative lanes are audio
+                found[(lane + 1, int(round((at - origin) / frame)))] = retime_of(element, frame)
+            for child in element:                           # connected clips: the upper tracks
+                if child.get("lane") is not None:
+                    walk(child, at + xml_time(child, "offset") - xml_time(element, "start"),
+                         lane + int(child.get("lane")))
+
+        for child in sequence.find("spine"):
+            walk(child, xml_time(child, "offset"), 0)
+        return found
+    except Exception as error:
+        print("TriTran Diff: speed ramps not checked for '{}': {}".format(timeline.GetName(), error))
+        return None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def is_ramp(retime):
+    """True if the speed changes inside the clip."""
+    values = retime[0] if retime else []
+    if len(values) < 3:
+        return False
+    step = values[-1] / (len(values) - 1)
+    return any(abs(v - step * u) > FRAME_TOLERANCE + 0.01 for u, v in enumerate(values))
+
+
+def retime_diff(old, new, tol=FRAME_TOLERANCE):
+    """Return "" if two clips retime their source the same way (or one is unknown), else what differs."""
+    if old is None or new is None:
+        return ""
+    (a, smooth_a, len_a), (b, smooth_b, len_b) = old, new
+    if not a or not b:
+        return ""
+    worst = max(abs(x - y) for x, y in zip(a, b))
+    if worst > tol + 0.01:
+        return "speed ramp / retime differs (up to {:.0f} source frames)".format(worst)
+    rate = abs(a[-1]) / max(len_a - 1, 1)                  # source frames per timeline frame
+    length_tol = 2 * tol / rate if rate >= 0.1 else 2 * tol
+    if abs(a[-1] - b[-1]) > 2 * tol + 0.01 or abs(len_a - len_b) > length_tol + 0.01:
+        return "retimed length differs ({} -> {} frames)".format(len_a, len_b)
+    if len(smooth_a) != len(smooth_b) or any(
+            abs(x - y) > tol + 0.01 for p, q in zip(smooth_a, smooth_b) for x, y in zip(p, q)):
+        return "speed ramp smoothing differs"
+    return ""
+
+
+def collect_clips(timeline, retimes=None):
+    """Return (clips, clips whose source range could not be read) for all video tracks.
+
+    "retime" of a clip is None when the FCPXML export has no matching clip.
+    """
     out, unread = [], []
     for track in range(1, int(timeline.GetTrackCount("video") or 0) + 1):
         for item in timeline.GetItemListInTrack("video", track) or []:
@@ -336,7 +444,11 @@ def collect_clips(timeline):
             except Exception:
                 unread.append({"track": track, "start": int(item.GetStart()), "name": item.GetName()})
                 continue
+            retime = (retimes or {}).get((track, int(item.GetStart()) - int(timeline.GetStartFrame())))
+            if retime and abs(retime[2] - int(item.GetDuration())) > FRAME_TOLERANCE:
+                retime = None
             out.append({
+                "retime": retime,
                 "item": item, "track": track, "start": int(item.GetStart()), "name": item.GetName(),
                 "file": fname, "key": key, "moved": moved, "src_in": src[0], "src_out": src[1],
                 "speed": clip_speed(item),
@@ -347,22 +459,41 @@ def collect_clips(timeline):
 
 
 def classify(clip, spans, tol=FRAME_TOLERANCE):
-    """Compare one clip with the old (in, out, speed) spans of its source. Return (kind, reason)."""
-    s0, s1, speed = clip["src_in"], clip["src_out"], clip["speed"]
+    """Compare one clip with the old (in, out, speed, retime) spans of its source. Return (kind, reason)."""
+    s0, s1, speed, retime = clip["src_in"], clip["src_out"], clip["speed"], clip.get("retime")
     same = [r for r in spans if abs(s0 - r[0]) <= tol and abs(s1 - r[1]) <= tol]
-    if any(r[2] == speed for r in same):
+    same_speed = [r for r in same if r[2] == speed]
+    if any(not retime_diff(r[3], retime) for r in same_speed):
         return "exact", ""
+    if same_speed:
+        return "trimmed", "same range and speed, but " + retime_diff(same_speed[0][3], retime)
     if same:
         if speed is None or same[0][2] is None:
             return "trimmed", "same range, but the speed could not be read: check"
-        return "trimmed", "speed {:g}% -> {:g}%".format(same[0][2], speed)
+        return "trimmed", "speed {:g}% -> {:g}%{}".format(
+            same[0][2], speed, " (speed ramp)" if is_ramp(retime) else "")
     best = max(spans, key=lambda r: min(s1, r[1]) - max(s0, r[0]))
     if min(s1, best[1]) <= max(s0, best[0]):
         return "new", "new range on existing source ({:.0f} source frames)".format(s1 - s0)
     reason = "in {:+.0f}f, out {:+.0f}f vs old cut".format(s0 - best[0], s1 - best[1])
     if best[2] != speed and None not in (best[2], speed):
         reason += ", speed {:g}% -> {:g}%".format(best[2], speed)
+    if is_ramp(retime) or is_ramp(best[3]):
+        reason += " (speed ramp: check)"
     return "trimmed", reason
+
+
+def pathless(ref_clips):
+    """{moved-media key: indexes of old clips without a file path}.
+
+    A retimed clip imported from XML arrives as a compound clip, so it has no path
+    even though the new cut may use the file itself.
+    """
+    out = {}
+    for j, r in enumerate(ref_clips):
+        if r["moved"] and not r["key"].startswith("path:"):
+            out.setdefault(r["moved"], []).append(j)
+    return out
 
 
 def pair_clips(ref_clips, cur_clips, tol=FRAME_TOLERANCE):
@@ -375,7 +506,12 @@ def pair_clips(ref_clips, cur_clips, tol=FRAME_TOLERANCE):
         by_key.setdefault(r["key"], []).append(j)
         if r["moved"]:
             by_moved.setdefault(r["moved"], []).append(j)
-    candidates = [by_key.get(c["key"]) or by_moved.get(c["moved"]) or [] for c in cur_clips]
+    loose = pathless(ref_clips)
+    candidates = []
+    for c in cur_clips:
+        own = list(by_key.get(c["key"], []))
+        own += [j for j in loose.get(c["moved"], []) if j not in own]
+        candidates.append(own or by_moved.get(c["moved"]) or [])
 
     def overlap(c, j):
         return min(c["src_out"], ref_clips[j]["src_out"]) - max(c["src_in"], ref_clips[j]["src_in"])
@@ -383,7 +519,7 @@ def pair_clips(ref_clips, cur_clips, tol=FRAME_TOLERANCE):
     def exact(c, j):
         r = ref_clips[j]
         return (abs(c["src_in"] - r["src_in"]) <= tol and abs(c["src_out"] - r["src_out"]) <= tol
-                and c["speed"] == r["speed"])
+                and c["speed"] == r["speed"] and not retime_diff(r.get("retime"), c.get("retime")))
 
     match, first = [None] * len(cur_clips), {}
     for i, c in enumerate(cur_clips):               # identical shots first, in timeline order
@@ -422,12 +558,13 @@ def diff_timelines(project, current_tl, ref_tl):
     """Compare current_tl with ref_tl. Return the lists, the table sections and the plain report."""
     tc = tri_timecode(project, current_tl)
     ref_tc = tri_timecode(project, ref_tl)
-    ref_clips, ref_unread = collect_clips(ref_tl)
-    cur_clips, cur_unread = collect_clips(current_tl)
+    ref_retimes, cur_retimes = read_retimes(ref_tl), read_retimes(current_tl)
+    ref_clips, ref_unread = collect_clips(ref_tl, ref_retimes)
+    cur_clips, cur_unread = collect_clips(current_tl, cur_retimes)
 
     by_key, by_moved, old_path, names = {}, {}, {}, set()
     for c in ref_clips:
-        span = (c["src_in"], c["src_out"], c["speed"])
+        span = (c["src_in"], c["src_out"], c["speed"], c["retime"])
         by_key.setdefault(c["key"], []).append(span)
         if c["moved"]:
             by_moved.setdefault(c["moved"], []).append(span)
@@ -436,8 +573,14 @@ def diff_timelines(project, current_tl, ref_tl):
 
     found = {"exact": [], "trimmed": [], "new": []}
     moved = []
+    loose = {m: [(r["src_in"], r["src_out"], r["speed"], r["retime"]) for r in (ref_clips[j] for j in found_at)]
+             for m, found_at in pathless(ref_clips).items()}
     for c in cur_clips:
-        spans = by_key.get(c["key"])
+        own = by_key.get(c["key"], [])
+        extra = loose.get(c["moved"], []) if c["key"].startswith("path:") else []
+        spans = own + extra
+        if extra and (not own or classify(c, own)[0] != classify(c, spans)[0]):
+            moved.append(c)
         if not spans and c["moved"] in by_moved:
             spans = by_moved[c["moved"]]
             moved.append(c)
@@ -478,6 +621,15 @@ def diff_timelines(project, current_tl, ref_tl):
     unread += [tri_row(c["name"], "", c["track"], "old timeline at {}: source range not readable".format(
         ref_tc(c["start"]))) for c in ref_unread]
 
+    unchecked = [row(c, "current timeline: speed ramp not checked") for c in cur_clips if c["retime"] is None]
+    unchecked += [tri_row(c["name"], "", c["track"], "old timeline at {}: speed ramp not checked".format(
+        ref_tc(c["start"])), c["path"]) for c in ref_clips if c["retime"] is None]
+
+    def by_name(c):
+        old = old_path.get(c["moved"]) or ""
+        why = "another folder" if c["path"] and old else "no file path (compound or retimed XML clip)"
+        return row(c, why + ": matched by file name + Start TC + frames", "Old cut used: " + old if old else "")
+
     sections = []
     if found["new"]:
         sections.append(tri_section("NEW SHOTS", [tagged(c) for c in found["new"]], note="Tag: Orange clip, red marker",
@@ -494,15 +646,16 @@ def diff_timelines(project, current_tl, ref_tl):
         sections.append(tri_section("MOVED (ORDER CHANGED)", reordered_rows,
                                     note="Not tagged. Also listed as unchanged or trimmed", rgb=(0.12, 0.25, 0.50)))
     if moved:
-        sections.append(tri_section(
-            "\u26a0 CONFIRM: SAME FILE IN ANOTHER FOLDER",
-            [row(c, "matched by file name + Start TC + frames",
-                 "Old cut used: " + (old_path.get(c["moved"]) or "unknown")) for c in moved],
-            "check", "Also listed above if it changed"))
+        sections.append(tri_section("\u26a0 CONFIRM: MATCHED BY NAME", [by_name(c) for c in moved],
+                                    "check", "Also listed above if it changed"))
     if unread:
         sections.append(tri_section("\u26a0 COULD NOT READ", unread, "check", "Compare these by eye"))
+    if unchecked:
+        sections.append(tri_section("\u26a0 SPEED RAMP NOT CHECKED", unchecked, "check",
+                                    "Range and speed were compared; check ramps by eye"))
     if found["exact"]:
-        sections.append(tri_section("UNCHANGED", [row(c, "same source, In/Out and speed") for c in found["exact"]],
+        sections.append(tri_section("UNCHANGED", [row(c, "same source, In/Out, speed and retime" if c["retime"] else
+                                                      "same source, In/Out and speed") for c in found["exact"]],
                                     "info", "Left untouched", open=False))
 
     counts = (len(found["new"]), len(found["trimmed"]), len(removed), len(reordered), len(found["exact"]))
@@ -519,7 +672,11 @@ def diff_timelines(project, current_tl, ref_tl):
         note = "{} of the listed clip(s) already have a clip color. Tagging replaces it.".format(colored)
         head.append(note)
         plain.append(note)
-    if not (found["new"] or found["trimmed"] or removed or reordered or unread):
+    if unchecked:
+        note = "Speed ramps could not be checked on {} clip(s).".format(len(unchecked))
+        head.append(note)
+        plain.append(note)
+    if not (found["new"] or found["trimmed"] or removed or reordered or unread or unchecked):
         head.append("<font color='#7ddc9a'>\u2713 Every clip matches the old cut.</font>")
     found.update(moved=moved, removed=removed, reordered=[cur_clips[i] for i in reordered], unread=unread, head=head, sections=sections, report=tri_report(plain, sections))
     return found
