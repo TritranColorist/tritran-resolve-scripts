@@ -83,6 +83,23 @@ Script tạo album Gallery mới `ClientStills <ngày>` và thư mục mới, kh
 
 ![Client Still Pack](images/3_still_pack.png)
 
+## Dùng chung Safe Render và Grade / Deliver
+
+Bật chung được. Safe Render không phải chế độ bật/tắt, nó chỉ chạy lúc bạn render, nên cứ để project ở GRADE mà dùng.
+
+1. Chạy `TriTran Grade-Deliver` để vào GRADE.
+2. Track Magic Mask và grade như thường.
+3. Ở trang Deliver, bấm **Add to Render Queue**. Đừng bấm Render All.
+4. Chạy `TriTran Safe Render`. Nó render ở Full + ưu tiên camera original, xong đưa project về lại GRADE.
+
+Không cần chạy Grade-Deliver để về DELIVER trước khi render. Chỉ chạy khi muốn xem lại hình ở Full.
+
+- Render All hay bất kỳ cách render nào khác khi còn ở GRADE vẫn làm mất Magic Mask.
+- ARRIRAW lỡ render thẳng ở GRADE rồi thì Safe Render không cứu được, phải track lại.
+- Job đã render rồi sẽ bị bỏ qua. Muốn render lại thì xoá trạng thái render của job.
+
+Đã test: project đang ở GRADE (Half, proxy, Render Cache Smart), 2 job ProRes và TIFF. Cả 2 job xong, đo trên job TIFF thì 49/49 khung còn mask, project vẫn ở GRADE.
+
 ## Kết quả test
 
 Test ngày 30/12/2026 trên DaVinci Resolve Studio 21.1.1, Windows 11, trong project tạm. Media gồm BRAW (BMD Cinema Camera 6K), ARRIRAW mẫu (ALEXA 35), ProRes và clip tự tạo. Đây là kết quả trên một máy, không phải cam kết cho mọi cấu hình.
@@ -99,7 +116,7 @@ Test ngày 30/12/2026 trên DaVinci Resolve Studio 21.1.1, Windows 11, trong pro
 
 | Ca | Số đo | Kết quả |
 |---|---|---|
-| Đang Half, 2 job (ProRes và TIFF) có Magic Mask | Xong 2/2 job, 49/49 khung còn mask, setting trả về Half | PASS |
+| Đang Half, 2 job (ProRes và TIFF) có Magic Mask | Xong 2/2 job, job TIFF 49/49 khung còn mask, setting trả về Half | PASS |
 | Đang Half, BRAW | Render Full 8 khung, setting trả về Half | PASS |
 | Đang Quarter, 1 job cố tình cho lỗi + 1 job ARRIRAW | Báo NOT COMPLETE đúng job lỗi, job kia vẫn xong, trả về Quarter | PASS |
 | File đích đã tồn tại | Cảnh báo đúng 2 file | PASS |
@@ -171,6 +188,7 @@ Không track lại mask giữa hai bước. Cách đo: render ra rồi so mask v
 
 - Mac, bản Resolve khác 21.1.1, máy mới cài từ đầu.
 - Ô "Use proxy media" / "Use optimized media" trong Render Settings.
+- Job render có bật "Use render cached images" (GRADE có bật Render Cache Smart).
 - Safe Render khi project có sẵn Optimized Media hoặc proxy.
 - ARRIRAW clip dài (mới thử 1 khung).
 - R3D (ngoài quan sát về Render Cache ở mục Grade / Deliver).
