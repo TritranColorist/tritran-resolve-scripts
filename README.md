@@ -90,6 +90,7 @@ Script nhận source theo đường dẫn file; nếu file đã dời chỗ thì
 
 Cần biết:
 
+- Lệch 1 khung được coi là không đổi.
 - Không so title, generator, transition, transform, Fusion, grade, và nội dung bên trong compound clip.
 - Shot dùng lặp lại (cùng nguồn, cùng In/Out) được báo UNCHANGED.
 - Thêm transition vào một shot có thể làm shot đó bị báo TRIMMED.
@@ -109,6 +110,10 @@ Trong menu: `TriTran Client Still Pack`
 Script tạo album Gallery mới `ClientStills <ngày>` và thư mục mới, không ghi đè file cũ. File `.drx` bị xoá khỏi thư mục xuất nên grade không đi theo khi gửi khách.
 
 ![Client Still Pack](images/4_still_pack.png)
+
+## Kiểm chứng kỹ thuật
+
+Các ca đã test, cách đo, kết quả và những gì chưa test: xem [KIEM_CHUNG.md](KIEM_CHUNG.md).
 
 ## Gỡ cài đặt
 
