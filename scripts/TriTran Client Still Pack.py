@@ -271,7 +271,7 @@ class TriView:
 
     def _save(self):
         try:
-            folder = fusion.RequestDir()
+            folder = fusion.RequestDir(os.path.join(os.path.expanduser("~"), "Documents", ""))
             if folder:
                 self.say("Saved: " + tri_save(folder, self.prefix, self.name, self.text))
         except OSError as error:
