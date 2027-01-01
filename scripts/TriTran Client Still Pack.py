@@ -725,7 +725,8 @@ def main():
             preview()
             view.say("Check the list, then click Make Stills again.")
             return
-        parent = fusion.RequestDir()
+        # with no start folder the chooser opens in C:\Windows\System32
+        parent = fusion.RequestDir(os.path.join(os.path.expanduser("~"), "Documents", ""))
         if not parent:
             return
         now = resolve.GetProjectManager().GetCurrentProject()
