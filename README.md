@@ -1,206 +1,219 @@
-# TriTran Scripts cho DaVinci Resolve
+# TriTran Scripts for DaVinci Resolve Studio
 
-3 script nhỏ để bớt mấy việc tay dễ quên lúc grade và giao file. Giao diện script bằng tiếng Anh.
+*[🇻🇳 Hướng dẫn Tiếng Việt → README.vi.md](README.vi.md)*
 
-*Three small DaVinci Resolve Studio scripts: render at full quality, switch between grade and delivery settings, and export client stills. UI in English; this guide is in Vietnamese.*
+Three small utility scripts for DaVinci Resolve Studio to eliminate easy-to-miss manual mistakes during grading and delivery — including Resolve silently dropping Magic Mask when rendering at Half proxy resolution.
 
-## ⬇️ [Tải TriTran_Resolve_Scripts.zip](https://github.com/TritranColorist/tritran-resolve-scripts/releases/latest/download/TriTran_Resolve_Scripts.zip)
+## ⬇️ [Download TriTran_Resolve_Scripts.zip](https://github.com/TritranColorist/tritran-resolve-scripts/releases/latest/download/TriTran_Resolve_Scripts.zip)
 
-| Script | Làm gì |
+| Script | What it does |
 |---|---|
-| Safe Render | Render ở Full, xong trả setting về như cũ |
-| Grade / Deliver | Đổi qua lại giữa chế độ grade (Half) và giao file (Full) |
-| Client Still Pack | Xuất still và contact sheet gửi khách |
+| **Safe Render** | Forces Full resolution + Camera Originals before rendering queued jobs, then restores your previous playback settings |
+| **Grade / Deliver** | One-click toggle between lightweight grading mode (Half + Proxy + Smart Cache) and delivery mode (Full + Camera Originals) |
+| **Client Still Pack** | Batch-exports clean client stills & contact sheets by clip, scene, color group, or marker — automatically strips `.drx` files so your grade stays private |
 
-## Yêu cầu
+## Requirements
 
-- DaVinci Resolve **Studio**. Mình test trên 21.1.1, Windows.
-- Python 3 (64-bit) cài trên máy.
-- Contact sheet của Still Pack cần thêm thư viện Pillow.
+- **DaVinci Resolve Studio** (tested on **21.1.1**, Windows 11).
+- **Python 3 (64-bit)** installed on the machine.
+- **Pillow** (optional — only needed if you want generated 3×3 / 4×4 contact sheets in Client Still Pack).
 
-## Cài đặt (Windows)
+## Installation (Windows)
 
-1. Tải file zip ở trên và giải nén.
-2. Chép 3 file `.py` trong thư mục `scripts` vào:
+1. Download and unzip `TriTran_Resolve_Scripts.zip` above.
+2. Copy the 3 `.py` files from `scripts/` into:
 
    ```
    C:\ProgramData\Blackmagic Design\DaVinci Resolve\Fusion\Scripts\Utility
    ```
 
-   Dán đường dẫn này vào thanh địa chỉ của File Explorer (`ProgramData` là thư mục ẩn).
-3. Trong Resolve: **Workspace > Scripts**, chọn script có tên bắt đầu bằng `TriTran`. Nếu chưa thấy thì tắt Resolve rồi mở lại.
+   Paste that path directly into File Explorer’s address bar (`ProgramData` is hidden by default).
+3. In DaVinci Resolve, go to **Workspace > Scripts** and look for entries prefixed with `TriTran`. Restart Resolve if they do not appear immediately.
 
-Cài Pillow (chỉ cần cho contact sheet), gõ trong PowerShell:
+To install Pillow (optional, for contact sheets), run in PowerShell:
 
 ```powershell
 py -m pip install pillow
 ```
 
-Máy có nhiều bản Python thì cài vào đúng bản Resolve đang dùng. Xem bản đó ở **Workspace > Console > Py3**, gõ `import sys; print(sys.version)`, rồi cài bằng `py -3.x -m pip install pillow` (thay `x` bằng số của bản đó).
+If you have multiple Python versions installed, install into the exact Python version Resolve uses. Check **Workspace > Console > Py3**, run `import sys; print(sys.version)`, then run `py -3.x -m pip install pillow` (replacing `x` with that minor version).
+
+---
 
 ## 1. Safe Render
 
-Trong menu: `TriTran Safe Render`
+Menu item: `TriTran Safe Render`
 
-Khi mình test trên 21.1.1, render lúc đang để Timeline Proxy Resolution = Half thì Magic Mask mất mà không báo lỗi.
+In testing on Resolve 21.1.1, rendering while **Timeline Proxy Resolution = Half** silently dropped Magic Mask with no warning.
 
-- Add các job vào Render Queue như bình thường.
-- Chạy script thay vì bấm Render All. Xem danh sách job rồi bấm Render.
+- Add jobs to the Render Queue as usual.
+- Run **TriTran Safe Render** instead of clicking *Render All*. Review the listed Ready jobs and click **Render**.
 
-Script đưa project về Full + ưu tiên camera original, render các job đang Ready, xong trả hai setting về như cũ. File trùng tên thì hỏi trước. Job đã Complete / Failed / Cancelled được giữ nguyên; muốn render lại thì chuột phải job trong Render Queue và xoá trạng thái render.
+The script switches the project to **Full** + **Prefer Camera Originals**, renders all `Ready` jobs, and restores both playback settings afterward. Existing destination files trigger a confirmation prompt. Jobs already marked `Complete`, `Failed`, or `Cancelled` are untouched (right-click a job in the Render Queue and clear its render status if you want to re-render it).
 
 ![Safe Render](images/1_safe_render.png)
 
 ## 2. Grade / Deliver
 
-Trong menu: `TriTran Grade-Deliver`
+Menu item: `TriTran Grade-Deliver`
 
-Mỗi lần chạy là đổi qua chế độ còn lại.
+Each run toggles to the opposite mode:
 
-- **GRADE:** Timeline Proxy Resolution = Half, dùng proxy nếu có, bật Render Cache = Smart nếu đang tắt.
-- **DELIVER:** Full, ưu tiên camera original. Render Cache giữ nguyên.
+- **GRADE:** Timeline Proxy Resolution = `Half`, Prefer Proxies, enables `Render Cache = Smart` if currently off.
+- **DELIVER:** `Full`, Prefer Camera Originals. Leaves Render Cache unchanged.
 
-Chỉ đổi project setting, không đụng node, clip hay timeline.
+Modifies project settings only — never touches nodes, clips, or timelines.
 
-> **Quan trọng**
-> - Về DELIVER rồi mới render, hoặc render bằng Safe Render.
-> - Lỡ render lúc còn ở GRADE thì về DELIVER rồi render lại. Riêng ARRIRAW, trong lần test của mình mask vẫn mất cho tới khi bấm track lại.
-> - Đang ở GRADE thì hạn chế đổi Playback > Render Cache. Mình từng thấy mất tracking Magic Mask (R3D, đổi qua API); thử lại với BRAW bằng menu thì không mất.
+> **Important caveats observed in Resolve 21.1.1**
+> - Always switch back to **DELIVER** before rendering, or render through **Safe Render**.
+> - If you accidentally render directly while still in GRADE, switching to DELIVER and re-rendering recovers BRAW masks — **however on ARRIRAW, the mask stayed lost until re-tracked** (reproduced twice).
+> - While in GRADE, avoid toggling *Playback > Render Cache* via scripts/API; Magic Mask tracking loss was observed on R3D via API (not reproduced via menu on BRAW).
 
-Resolve tự trả về Full sau khi render ở Half. Script nhớ project đang ở GRADE nên lần chạy kế vẫn vào DELIVER. Nếu bạn tự chỉnh về Full bằng menu Playback thì lần chạy kế cũng vào DELIVER, chạy thêm lần nữa mới ra GRADE.
+Resolve automatically resets Timeline Proxy Resolution to Full after a render triggered at Half. The script tracks state per project so the next run still transitions cleanly to DELIVER. If you manually switch back to Full from the Playback menu, the next run still enters DELIVER and a second run enters GRADE.
 
 ![Grade / Deliver](images/2_grade_deliver.png)
 
 ## 3. Client Still Pack
 
-Trong menu: `TriTran Client Still Pack`
+Menu item: `TriTran Client Still Pack`
 
-- Chọn chụp theo gì: source clip, scene, color group hoặc marker một màu.
-- Chọn JPG/PNG, contact sheet (tắt, 3x3, 4x4). Có thể chỉ chụp một color group, hoặc tick `Separate by color group` để mỗi group một album, một thư mục.
-- Xem preview, bấm `Make Stills...` và chọn thư mục.
+- Grab stills by **source clip**, **scene**, **color group**, or **specific marker color**.
+- Export **JPG** or **PNG**, with optional **3×3 or 4×4 contact sheets**. Filter to a single color group or tick `Separate by color group` to create one Gallery album and one folder per group.
+- Preview the shot list first, then click `Make Stills...` and choose an output folder (defaults to `Documents`).
 
-Script tạo album Gallery mới `ClientStills <ngày>` và thư mục mới, không ghi đè file cũ. File `.drx` bị xoá khỏi thư mục xuất nên grade không đi theo khi gửi khách.
+Creates a dated Gallery album (`ClientStills <date>`) and a non-destructive output folder (auto-increments `(2)`, `(3)` on collision). Automatically removes `.drx` sidecar files from the export folder so your node tree is never sent to clients by accident.
 
 ![Client Still Pack](images/3_still_pack.png)
 
-## Dùng chung Safe Render và Grade / Deliver
+---
 
-Bật chung được. Safe Render không phải chế độ bật/tắt, nó chỉ chạy lúc bạn render, nên cứ để project ở GRADE mà dùng.
+## Using Safe Render + Grade / Deliver Together
 
-1. Chạy `TriTran Grade-Deliver` để vào GRADE.
-2. Track Magic Mask và grade như thường.
-3. Ở trang Deliver, bấm **Add to Render Queue**. Đừng bấm Render All.
-4. Chạy `TriTran Safe Render`. Nó render ở Full + ưu tiên camera original, xong đưa project về lại GRADE.
+They are designed to work together. You can stay in **GRADE** mode throughout your session:
 
-Không cần chạy Grade-Deliver để về DELIVER trước khi render. Chỉ chạy khi muốn xem lại hình ở Full.
+1. Run `TriTran Grade-Deliver` to enter **GRADE**.
+2. Track Magic Masks and grade normally.
+3. On the Deliver page, click **Add to Render Queue** (do **not** click *Render All*).
+4. Run `TriTran Safe Render` — it switches to Full + Camera Originals, renders all queued jobs, and returns the project to **GRADE**.
 
-- Render All hay bất kỳ cách render nào khác khi còn ở GRADE vẫn làm mất Magic Mask.
-- ARRIRAW lỡ render thẳng ở GRADE rồi thì Safe Render không cứu được, phải track lại.
-- Job đã render rồi sẽ bị bỏ qua. Muốn render lại thì xoá trạng thái render của job.
+You only need to toggle back to DELIVER manually when you want to inspect the viewer at Full resolution.
 
-Đã test: project đang ở GRADE (Half, proxy, Render Cache Smart), 2 job ProRes và TIFF. Cả 2 job xong, đo trên job TIFF thì 49/49 khung còn mask, project vẫn ở GRADE.
-
-## Kết quả test
-
-Test ngày 30/12/2026 trên DaVinci Resolve Studio 21.1.1, Windows 11, trong project tạm. Media gồm BRAW (BMD Cinema Camera 6K), ARRIRAW mẫu (ALEXA 35), ProRes và clip tự tạo. Đây là kết quả trên một máy, không phải cam kết cho mọi cấu hình.
-
-**PASS** là đúng như mong đợi. **FAIL** là kết quả xấu, ghi lại để tránh.
-
-| Script | Kết quả |
-|---|---|
-| Safe Render | PASS tất cả ca đã test |
-| Grade / Deliver | PASS khi render ở DELIVER. Render thẳng ở GRADE thì mất Magic Mask |
-| Client Still Pack | PASS tất cả ca đã test |
-
-### Safe Render
-
-| Ca | Số đo | Kết quả |
-|---|---|---|
-| Đang Half, 2 job (ProRes và TIFF) có Magic Mask | Xong 2/2 job, job TIFF 49/49 khung còn mask, setting trả về Half | PASS |
-| Đang Half, BRAW | Render Full 8 khung, setting trả về Half | PASS |
-| Đang Quarter, 1 job cố tình cho lỗi + 1 job ARRIRAW | Báo NOT COMPLETE đúng job lỗi, job kia vẫn xong, trả về Quarter | PASS |
-| File đích đã tồn tại | Cảnh báo đúng 2 file | PASS |
-| Job đã render rồi | Không render lại | PASS |
-
-### Grade / Deliver: đổi chế độ
-
-| Ca | Số đo | Kết quả |
-|---|---|---|
-| Chuyển sang GRADE | Proxy media, Half, Render Cache Smart | PASS |
-| Chuyển sang DELIVER | Camera original, Full, Render Cache giữ nguyên | PASS |
-| Logic chọn chế độ | 15/15 ca | PASS |
-| Vào GRADE, render, chạy lại script (Resolve đã tự về Full) | Vào đúng DELIVER. Mới thử render qua scripting | PASS |
-
-### Grade / Deliver: Magic Mask, track ở GRADE rồi render ở DELIVER
-
-Không track lại mask giữa hai bước. Cách đo: render ra rồi so mask với cùng lần track đó render ở Full. IoU 1.000 nghĩa là hai mask trùng khít.
-
-| Ca | Số đo | Kết quả |
-|---|---|---|
-| BRAW 49 khung, track ở Half | 49/49 khung đúng | PASS |
-| BRAW 49 khung, track ở Quarter | 49/49 khung đúng | PASS |
-| Optimized Media (Half) | 49/49 khung đúng | PASS |
-| Proxy tạo thật | 49/49 khung đúng | PASS |
-| BRAW 1235 khung (khoảng 51 giây) | 1235/1235 khung đúng | PASS |
-| 2 mask cùng lúc | 1235/1235 khung đúng | PASS |
-| Đóng rồi mở lại project | Không lệch pixel | PASS |
-| Tắt hẳn Resolve rồi mở lại | Không lệch pixel | PASS |
-| Render bằng nút trên trang Deliver | Mask đúng | PASS |
-| ARRIRAW 1 khung, mask tạo ở Half | Mask đúng | PASS |
-
-### Grade / Deliver: Magic Mask và Render Cache
-
-| Ca | Số đo | Kết quả |
-|---|---|---|
-| Đổi Render Cache None, User, Smart bằng menu khi đang GRADE | Mask vẫn còn | PASS |
-| Delete Render Cache > All khi đang GRADE | Mask vẫn còn | PASS |
-| Về DELIVER, tắt Render Cache (None), render | BRAW 48/48 khung còn mask | PASS |
-| Đổi cache Smart sang None khi còn Half, về Full rồi render | BRAW 48/48 khung còn mask | PASS |
-| Đổi cache None sang Smart khi còn Half, về Full rồi render | BRAW 48/48 khung còn mask | PASS |
-| Bật node cache rồi render lại | BRAW 48/48 khung, số đo y hệt | PASS |
-
-### Render thẳng khi còn ở GRADE (không nên làm)
-
-Đây là hành vi của Resolve, lý do có Safe Render.
-
-| Media | Số đo | Kết quả |
-|---|---|---|
-| BRAW 48 khung | 48/48 khung mất mask (lần chạy khác: 3/6 khung mẫu). Về DELIVER render lại thì đúng | FAIL |
-| ARRIRAW 1 khung | Mất mask, về DELIVER **vẫn mất** cho tới khi bấm track lại (lặp lại 2 lần) | FAIL |
-
-### Client Still Pack
-
-| Ca | Số đo | Kết quả |
-|---|---|---|
-| Chụp theo source, scene, color group, marker | Đúng shot | PASS |
-| Logic chọn shot | 16/16 ca | PASS |
-| Tách theo color group | 3 album, 3 thư mục, 3 contact sheet, 6/6 still | PASS |
-| Chỉ 1 group | 2/2 still | PASS |
-| Chỉ clip chưa vào group, một still mỗi group, marker giới hạn theo group | Đúng shot | PASS |
-| PNG, JPG | Ảnh 3840x2160 | PASS |
-| Máy không có Pillow | Vẫn xuất still, báo không có contact sheet | PASS |
-| Tên thư mục trùng | Tạo thư mục mới (2), (3), không ghi đè | PASS |
-| File .drx | Không còn file nào trong thư mục xuất | PASS |
-| Media offline, track tắt, clip tắt | Bị bỏ qua, media offline có ghi lý do | PASS |
-| Sau khi chạy | Trả lại đúng page và vị trí playhead | PASS |
-
-### Chưa test
-
-- Mac, bản Resolve khác 21.1.1, máy mới cài từ đầu.
-- Ô "Use proxy media" / "Use optimized media" trong Render Settings.
-- Job render có bật "Use render cached images" (GRADE có bật Render Cache Smart).
-- Safe Render khi project có sẵn Optimized Media hoặc proxy.
-- ARRIRAW clip dài (mới thử 1 khung).
-- R3D (ngoài quan sát về Render Cache ở mục Grade / Deliver).
-
-## Lưu ý
-
-Cung cấp nguyên trạng, không bảo hành. Nên thử trên bản copy của project trước.
-
-## Gỡ cài đặt
-
-Xoá 3 file `.py` đã chép. Thư mục `%APPDATA%\TriTran` (Grade / Deliver dùng để nhớ project nào đang ở GRADE) xoá được sau khi các project đã về DELIVER.
+- Clicking *Render All* (or triggering any standard render) while still in GRADE will still drop Magic Mask.
+- On ARRIRAW, once rendered directly in GRADE, Safe Render cannot recover the mask — it must be re-tracked.
+- Verified live: project in GRADE (`Half`, proxies, `Render Cache = Smart`), 2 queued jobs (ProRes + TIFF). Both finished cleanly; TIFF measured **49/49 frames with mask intact**, project returned to GRADE.
 
 ---
 
-TriTran
+## Verification Log
+
+Tested on **2026-12-30** in **DaVinci Resolve Studio 21.1.1** (Windows 11) inside a clean temporary project using BRAW (BMD Cinema Camera 6K), sample ARRIRAW (ALEXA 35), ProRes, and synthetic clips. Results reflect one verified machine, not a blanket guarantee across all environments.
+
+**PASS** = expected behavior. **FAIL** = bad behavior documented so you can avoid it.
+
+| Script | Summary |
+|---|---|
+| Safe Render | PASS across all tested cases |
+| Grade / Deliver | PASS when rendering in DELIVER. Rendering directly in GRADE drops Magic Mask |
+| Client Still Pack | PASS across all tested cases |
+
+### Safe Render
+
+| Case | Measurement | Result |
+|---|---|---|
+| Starting at Half, 2 jobs (ProRes + TIFF) with Magic Mask | 2/2 jobs finished, TIFF 49/49 frames retained mask, restored to Half | PASS |
+| Starting at Half, BRAW | Rendered Full 8 frames, restored to Half | PASS |
+| Starting at Quarter, 1 intentionally failing job + 1 ARRIRAW job | Reported `NOT COMPLETE` on failing job, ARRIRAW finished, restored to Quarter | PASS |
+| Destination files already exist | Prompted correctly for 2 existing files | PASS |
+| Already completed job in queue | Skipped cleanly | PASS |
+
+### Grade / Deliver: Mode Toggle
+
+| Case | Measurement | Result |
+|---|---|---|
+| Switch to GRADE | Proxy media, Half, Render Cache Smart | PASS |
+| Switch to DELIVER | Camera original, Full, Render Cache preserved | PASS |
+| Pure state-transition logic tests | 15/15 unit cases | PASS |
+| Enter GRADE → render → run script again (after Resolve auto-resets Full) | Enters DELIVER cleanly (tested via scripting render) | PASS |
+
+### Grade / Deliver: Magic Mask Tracked in GRADE, Rendered in DELIVER
+
+No re-tracking between modes. Compared rendered mask against the same track rendered natively at Full (`IoU = 1.000` = pixel-identical mask).
+
+| Case | Measurement | Result |
+|---|---|---|
+| BRAW 49 frames, tracked at Half | 49/49 frames intact (`IoU 1.000`) | PASS |
+| BRAW 49 frames, tracked at Quarter | 49/49 frames intact | PASS |
+| Optimized Media (Half) | 49/49 frames intact | PASS |
+| Real generated Proxy media | 49/49 frames intact | PASS |
+| BRAW 1,235 frames (~51 sec) | 1,235/1,235 frames intact | PASS |
+| 2 simultaneous Magic Masks | 1,235/1,235 frames intact | PASS |
+| Close & reopen project | Zero pixel shift | PASS |
+| Quit & restart Resolve | Zero pixel shift | PASS |
+| Standard Deliver page Render button (after returning to DELIVER) | Mask intact | PASS |
+| ARRIRAW 1 frame, mask created at Half | Mask intact | PASS |
+
+### Grade / Deliver: Magic Mask & Render Cache
+
+| Case | Measurement | Result |
+|---|---|---|
+| Toggle Render Cache (None / User / Smart) via menu in GRADE | Mask intact | PASS |
+| `Delete Render Cache > All` while in GRADE | Mask intact | PASS |
+| Return to DELIVER, set Render Cache = None, render | BRAW 48/48 frames intact | PASS |
+| Toggle Smart → None at Half, return to Full, render | BRAW 48/48 frames intact | PASS |
+| Toggle None → Smart at Half, return to Full, render | BRAW 48/48 frames intact | PASS |
+| Enable node cache and re-render | BRAW 48/48 frames identical | PASS |
+
+### Rendering Directly While Still in GRADE (Avoid)
+
+Native Resolve behavior documented here to explain why Safe Render exists.
+
+| Media | Measurement | Result |
+|---|---|---|
+| BRAW 48 frames | 48/48 frames dropped mask (alternate run: 3/6 sampled frames). Returning to DELIVER and re-rendering recovered it | FAIL |
+| ARRIRAW 1 frame | Dropped mask; returning to DELIVER **remained lost** until re-tracked (reproduced twice) | FAIL |
+
+### Client Still Pack
+
+| Case | Measurement | Result |
+|---|---|---|
+| Grab by source, scene, color group, marker | Exact shot match | PASS |
+| Shot-selection logic tests | 16/16 unit cases | PASS |
+| Separate by color group | 3 albums, 3 folders, 3 contact sheets, 6/6 stills | PASS |
+| Single color group filter | 2/2 stills | PASS |
+| Ungrouped clips only, 1 still/group, markers filtered by group | Exact shot match | PASS |
+| PNG & JPG export | Full `3840×2160` output | PASS |
+| Machine without Pillow installed | Still exports cleanly, reports contact sheet unavailable | PASS |
+| Duplicate output folder name | Creates `(2)`, `(3)` — never overwrites | PASS |
+| `.drx` cleanup | Zero `.drx` files left in export folder | PASS |
+| Offline media, disabled track, disabled clip | Skipped cleanly; offline media logged with reason | PASS |
+| Post-run restoration | Returns to original page and playhead position | PASS |
+
+### Not Tested Yet
+
+- macOS, Resolve versions other than `21.1.1`, or a fresh Python install from scratch.
+- Render Settings checkboxes `"Use proxy media"` / `"Use optimized media"`.
+- Render jobs with `"Use render cached images"` enabled (note GRADE enables Smart cache).
+- Safe Render when Optimized Media or Proxy files already exist in the project.
+- Multi-frame ARRIRAW clips (1-frame sample tested).
+- R3D (beyond the Render Cache API observation noted above).
+
+---
+
+## License & Disclaimer
+
+Released under the [MIT License](LICENSE). Provided as-is without warranty — test on a duplicate of your project first.
+
+## Uninstall
+
+Delete the 3 `.py` files from the Resolve Utility scripts folder. The `%APPDATA%\TriTran` folder (used by Grade / Deliver to track active GRADE projects) can be deleted once all projects are returned to DELIVER.
+
+---
+
+### More Resolve Suite Tools by TriTran
+
+Built by **Tri Tran**, Digital Colorist ([tritrancolorist.com](https://tritrancolorist.com/?ref=github-scripts)).
+
+- **DR Pack (Windows Beta):** Picks up right after `Safe Render` finishes — bundles your Resolve Render Queue into a zero-recompression ZIP, checks Rec.709 NCLC tags / audio / MD5, builds a Visual Contact Sheet, and uploads straight to your own Cloudflare R2 or Google Drive.
+- **ColorLUT Lab Core (Windows, Waitlist):** OCIO 2.6 LUT conversion, tetrahedral ACES 2.0 `.clf` LMT export, skin-safe Gamut Guard, and VFX Return Match — plus upcoming Pro Resolve scripts (`Deliver Check`, `Timeline Diff & Patch`, `Batch Grade`, `Auto-Group`).
+
+Details, test measurements & Beta/Waitlist → **[tritrancolorist.com/tools](https://tritrancolorist.com/tools?ref=github-scripts)**
